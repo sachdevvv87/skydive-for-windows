@@ -24,7 +24,7 @@ impl TrayMode {
 /// How long one spoken request may run, recording included.
 pub const REQUEST_SECONDS: u64 = 180;
 
-/// The arguments for one `autobot.exe` run of a spoken request.
+/// The arguments for one `ibot.exe` run of a spoken request.
 pub fn client_args(mode: TrayMode) -> Vec<String> {
     let mut args: Vec<String> = ["--voice-stdin", "--mode", mode.arg(), "--seconds"].map(String::from).into();
     args.push(REQUEST_SECONDS.to_string());
@@ -35,9 +35,9 @@ pub fn client_args(mode: TrayMode) -> Vec<String> {
 }
 
 /// The permission prompt shown before Drive mode is turned on.
-pub const DRIVE_PROMPT: &str = "Drive mode lets Autobot move your mouse and type with your keyboard in the app in front of you, as if it were you.\n\n\
+pub const DRIVE_PROMPT: &str = "Drive mode lets iBot move your mouse and type with your keyboard in the app in front of you, as if it were you.\n\n\
 It still asks before sending, deleting, buying or paying. Press Esc twice at any time to stop it, and keep your hands off the mouse and keyboard while it works.\n\n\
-Allow Drive mode until you quit Autobot?";
+Allow Drive mode until you quit iBot?";
 
 /// Notification text is capped by Windows at 255 characters (szInfo).
 pub const NOTE_MAX: usize = 255;

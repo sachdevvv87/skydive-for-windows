@@ -1,6 +1,6 @@
 [package]
 name = "freefall-windows"
-description = "Autobot, a voice and screen agent for Windows (built on Freefall)"
+description = "iBot, a voice and screen agent for Windows (built on Freefall)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,13 +8,13 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "autobot"
+name = "ibot"
 path = "src/main.rs"
 
 # The tray app: Ctrl+Space anywhere records a request and runs it with
-# autobot.exe; the menu picks the mode. Windows only.
+# ibot.exe; the menu picks the mode. Windows only.
 [[bin]]
-name = "autobot-tray"
+name = "ibot-tray"
 path = "src/bin/tray.rs"
 
 # Win32 test target for the end-to-end test on windows-latest: a window with

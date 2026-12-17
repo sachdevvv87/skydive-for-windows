@@ -79,7 +79,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
     // a batch runs; Private mode refusing points outside the target). All are
     // built and tested with fakes.
     if a.mode == Mode::Drive && !a.drive_consented {
-        return Err("drive mode moves your real mouse and keyboard: turn it on from the Autobot tray menu, which asks you first".into());
+        return Err("drive mode moves your real mouse and keyboard: turn it on from the iBot tray menu, which asks you first".into());
     }
     if [a.voice, a.voice_stdin, a.text.is_some()].iter().filter(|x| **x).count() > 1 {
         return Err("use one of --text, --voice or --voice-stdin".into());

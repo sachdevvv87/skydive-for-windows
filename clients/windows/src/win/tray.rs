@@ -1,6 +1,6 @@
-//! The tray app (autobot-tray.exe): an icon in the notification area, Ctrl+Space
+//! The tray app (ibot-tray.exe): an icon in the notification area, Ctrl+Space
 //! held anywhere records a spoken request, and each request runs as
-//! `autobot.exe --voice-stdin --mode <mode>`, the recording piped to it as it
+//! `ibot.exe --voice-stdin --mode <mode>`, the recording piped to it as it
 //! is spoken. A notification says what came of it. The menu picks dry run or
 //! background mode and quits. The bundled brain starts with the tray app and
 //! stops when it quits.
@@ -41,9 +41,9 @@ const CMD_DRY_RUN: usize = 1;
 const CMD_BACKGROUND: usize = 2;
 const CMD_QUIT: usize = 3;
 const CMD_DRIVE: usize = 4;
-/// CREATE_NO_WINDOW: autobot.exe is a console program; no console pops up.
+/// CREATE_NO_WINDOW: ibot.exe is a console program; no console pops up.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const TIP: &str = "Autobot: hold Ctrl+Space and speak";
+const TIP: &str = "iBot: hold Ctrl+Space and speak";
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static MODE: AtomicU8 = AtomicU8::new(0);
@@ -108,7 +108,7 @@ fn icon_data() -> NOTIFYICONDATAW {
 fn notify(text: &str, warning: bool) {
     let mut data = icon_data();
     data.uFlags = NIF_INFO;
-    copy_wide(&mut data.szInfoTitle, "Autobot");
+    copy_wide(&mut data.szInfoTitle, "iBot");
     copy_wide(&mut data.szInfo, text);
     data.dwInfoFlags = if warning { NIIF_WARNING } else { NOTIFY_ICON_INFOTIP_FLAGS(NIIF_INFO.0) };
     // SAFETY: the icon this process added; a failed notification is only lost.
@@ -120,23 +120,23 @@ fn notify(text: &str, warning: bool) {
 fn error_box(text: &str) {
     // SAFETY: a modal message box with owned strings.
     unsafe {
-        MessageBoxW(None, &HSTRING::from(text), w!("Autobot"), MB_OK | MB_ICONERROR);
+        MessageBoxW(None, &HSTRING::from(text), w!("iBot"), MB_OK | MB_ICONERROR);
     }
 }
 
 /// Runs the tray app until Quit. Returns the process exit code.
 pub fn run() -> i32 {
     let exe = std::env::current_exe().unwrap_or_default();
-    let client = exe.with_file_name("autobot.exe");
+    let client = exe.with_file_name("ibot.exe");
     if !client.is_file() {
-        error_box(&format!("autobot.exe was not found next to the tray app ({}). Reinstall Autobot.", client.display()));
+        error_box(&format!("ibot.exe was not found next to the tray app ({}). Reinstall iBot.", client.display()));
         return 1;
     }
     // SAFETY: a hidden window that owns the tray icon, and its message loop,
     // on this thread.
     unsafe {
         let Ok(instance) = GetModuleHandleW(None) else { return 1 };
-        let class = w!("AutobotTray");
+        let class = w!("iBotTray");
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
             hInstance: instance.into(),
@@ -147,7 +147,7 @@ pub fn run() -> i32 {
         let hwnd = match CreateWindowExW(
             WINDOW_EX_STYLE(0),
             class,
-            w!("Autobot"),
+            w!("iBot"),
             WS_OVERLAPPED,
             0,
             0,
@@ -160,7 +160,7 @@ pub fn run() -> i32 {
         ) {
             Ok(h) => h,
             Err(e) => {
-                error_box(&format!("Autobot could not start: {e}"));
+                error_box(&format!("iBot could not start: {e}"));
                 return 1;
             }
         };
@@ -171,7 +171,7 @@ pub fn run() -> i32 {
         data.hIcon = LoadIconW(None, IDI_APPLICATION).unwrap_or_default();
         copy_wide(&mut data.szTip, TIP);
         if !Shell_NotifyIconW(NIM_ADD, &data).as_bool() {
-            error_box("Autobot could not add its icon to the notification area.");
+            error_box("iBot could not add its icon to the notification area.");
             return 1;
         }
 
@@ -200,7 +200,7 @@ fn worker(exe: &Path, client: &Path) {
     };
     let addr = freefall_client_core::transport::loopback_addr(&url).ok();
     if addr.is_some_and(|a| !brain::listening(a)) {
-        notify("Starting Autobot. This can take up to a minute the first time.", false);
+        notify("Starting iBot. This can take up to a minute the first time.", false);
     }
     let token = match random_token() {
         Ok(t) => t,
@@ -260,7 +260,7 @@ fn one_request(first: Vec<u8>, ptt: &mut PushToTalk, client: &Path) {
     let err = thread::spawn(move || lines(stderr));
     let streamed = match child.stdin.take() {
         Some(mut stdin) => stream(&mut stdin, first, ptt),
-        None => Err("cannot send the recording to autobot.exe".into()),
+        None => Err("cannot send the recording to ibot.exe".into()),
     };
     if let Err(e) = streamed {
         let _ = child.kill();
@@ -278,10 +278,10 @@ fn one_request(first: Vec<u8>, ptt: &mut PushToTalk, client: &Path) {
     });
 }
 
-/// Writes the recording to autobot.exe as it arrives; closing stdin (when this
+/// Writes the recording to ibot.exe as it arrives; closing stdin (when this
 /// returns) ends the request.
 fn stream(stdin: &mut impl Write, first: Vec<u8>, ptt: &mut PushToTalk) -> Result<(), String> {
-    let gone = |e: std::io::Error| format!("autobot.exe stopped while you were speaking ({e})");
+    let gone = |e: std::io::Error| format!("ibot.exe stopped while you were speaking ({e})");
     stdin.write_all(&first).map_err(gone)?;
     loop {
         match ptt.next(Duration::from_secs(5))? {
@@ -327,7 +327,7 @@ unsafe fn show_menu(hwnd: HWND) -> usize {
         let _ = AppendMenuW(menu, menu_flags(now == TrayMode::Background), CMD_BACKGROUND, w!("Background: act inside apps"));
         let _ = AppendMenuW(menu, menu_flags(now == TrayMode::Drive), CMD_DRIVE, w!("Drive: use my mouse and keyboard"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        let _ = AppendMenuW(menu, MF_STRING, CMD_QUIT, w!("Quit Autobot"));
+        let _ = AppendMenuW(menu, MF_STRING, CMD_QUIT, w!("Quit iBot"));
         let mut at = POINT::default();
         let _ = GetCursorPos(&mut at);
         // Without this the menu stays open when clicked away from.
@@ -346,7 +346,7 @@ unsafe fn ask_for_drive(hwnd: HWND) {
     }
     if TOKEN.get().is_none() {
         return notify(
-            "Drive needs the brain Autobot starts itself. Close other Autobot windows, then quit and reopen Autobot.",
+            "Drive needs the brain iBot starts itself. Close other iBot windows, then quit and reopen iBot.",
             true,
         );
     }
@@ -355,13 +355,13 @@ unsafe fn ask_for_drive(hwnd: HWND) {
         MessageBoxW(
             Some(hwnd),
             &HSTRING::from(DRIVE_PROMPT),
-            w!("Allow Autobot to use your mouse and keyboard?"),
+            w!("Allow iBot to use your mouse and keyboard?"),
             MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
         )
     };
     if answer == IDYES {
         set_mode(TrayMode::Drive);
-        notify("Drive is on until you quit Autobot. Esc twice stops a task.", false);
+        notify("Drive is on until you quit iBot. Esc twice stops a task.", false);
     }
 }
 
@@ -375,11 +375,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     match show_menu(hwnd) {
                         CMD_DRY_RUN => {
                             set_mode(TrayMode::DryRun);
-                            notify("Dry run: Autobot shows what it would do and touches nothing.", false);
+                            notify("Dry run: iBot shows what it would do and touches nothing.", false);
                         }
                         CMD_BACKGROUND => {
                             set_mode(TrayMode::Background);
-                            notify("Background: Autobot acts inside apps without moving your pointer.", false);
+                            notify("Background: iBot acts inside apps without moving your pointer.", false);
                         }
                         CMD_DRIVE => ask_for_drive(hwnd),
                         CMD_QUIT => PostQuitMessage(0),

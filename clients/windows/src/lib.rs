@@ -50,9 +50,9 @@ pub fn disclosure(a: &Args) -> String {
         None => "your full screen (display 1)".into(),
     };
     format!(
-        "Autobot is sharing {what} with the brain at {} until this run ends. \
+        "iBot is sharing {what} with the brain at {} until this run ends. \
          Windows draws a yellow border around what is shared. Press Esc twice to stop everything. \
-         Esc twice may not reach Autobot while a window running as administrator has focus; \
+         Esc twice may not reach iBot while a window running as administrator has focus; \
          click another window first, or close this terminal to stop.",
         a.brain
     )
@@ -61,7 +61,7 @@ pub fn disclosure(a: &Args) -> String {
 /// The binary: `--fake` runs the fake backends on any OS; otherwise the real
 /// Windows backends (Windows only).
 /// The brain's owner token, set by the tray app for the runs it starts.
-pub const OWNER_TOKEN_ENV: &str = "AUTOBOT_OWNER_TOKEN";
+pub const OWNER_TOKEN_ENV: &str = "IBOT_OWNER_TOKEN";
 
 pub fn main() -> i32 {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -187,7 +187,7 @@ mod tests {
         let refused = "cannot reach the brain: connection refused (os error 10061)".to_string();
         let explained = explain(refused.clone());
         assert!(explained.starts_with(&refused));
-        assert!(explained.contains("autobot-brain.cmd"), "{explained}");
+        assert!(explained.contains("ibot-brain.cmd"), "{explained}");
         assert!(explained.contains("--port"), "{explained}");
         let other = "handshake failed: bad response".to_string();
         assert_eq!(explain(other.clone()), other);

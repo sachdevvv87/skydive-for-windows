@@ -224,7 +224,7 @@ impl<T: Transport> Client<T> {
                 if let Some((token, nonce)) = &owner {
                     let want = crate::owner::proof(token, crate::owner::BRAIN_ROLE, nonce);
                     if !c.owner_proof.as_deref().is_some_and(|got| crate::owner::same(got, &want)) {
-                        return Err("the brain at this address is not the one Autobot started, so nothing was shared with it".into());
+                        return Err("the brain at this address is not the one iBot started, so nothing was shared with it".into());
                     }
                 }
                 return Ok(c);

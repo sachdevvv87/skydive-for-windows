@@ -1,13 +1,13 @@
-# Autobot for Windows (client)
+# iBot for Windows (client)
 
 The Windows client: the shared Rust core (`../core`) plus real Windows
-backends. One binary, `autobot`, talks to the brain over the loopback
+backends. One binary, `ibot`, talks to the brain over the loopback
 WebSocket like the macOS app does.
 
 ```
-autobot [--brain ws://127.0.0.1:8765/v1/session] [--text "..."]
+ibot [--brain ws://127.0.0.1:8765/v1/session] [--text "..."]
                  [--mode dry-run|background|guide] [--private APP] [--seconds N]
-autobot --fake ...      # fake backends, any OS: nothing captured or touched
+ibot --fake ...      # fake backends, any OS: nothing captured or touched
 ```
 
 Dry-run is the default. Full screen is the default capture scope; `--private
@@ -111,17 +111,17 @@ above are fully tested on macOS.
 `packaging/build-msi.ps1` builds `Freefall-<version>-x64.msi` (WiX 5, pinned):
 the release client in `bin\` (added to PATH), the python.org Windows
 embeddable Python in `brain\python\` (version and SHA-256 pinned in the
-script), the brain and its dependencies next to it, `autobot-brain.cmd`
-to start it on loopback, and `autobot.cmd`, the Start menu entry. Only
-`bin\` goes on PATH, so `bin\autobot-brain.cmd` runs the brain launcher one
-folder up: `autobot-brain.cmd` (arguments pass through, e.g. `--port 8799`)
+script), the brain and its dependencies next to it, `ibot-brain.cmd`
+to start it on loopback, and `ibot.cmd`, the Start menu entry. Only
+`bin\` goes on PATH, so `bin\ibot-brain.cmd` runs the brain launcher one
+folder up: `ibot-brain.cmd` (arguments pass through, e.g. `--port 8799`)
 and `freefall-windows` both work by name in a new terminal (public #1105).
 
 - **Started by hand.** `freefall-windows` run from a terminal, without
   `--fake`, starts the bundled brain itself when nothing listens at `--brain`
   (public #1213: it used to stop at "connection refused"). It finds the brain
   one folder above its own `bin\` (`brain\python\python.exe`), runs it the
-  way `autobot-brain.cmd` does on the `--brain` port, waits up to a minute
+  way `ibot-brain.cmd` does on the `--brain` port, waits up to a minute
   for it to listen, prints its notes (a missing model key, for one), and
   stops it when the run ends; the brain also exits when the client's pipe to
   it closes. If the brain exits before it listens, never listens, or dies
@@ -133,10 +133,10 @@ and `freefall-windows` both work by name in a new terminal (public #1105).
 - **What a user sees.** The installer shows the license, its progress and a
   last page that says where Freefall was installed and that it is in the
   Start menu (WiX's UI extension, pinned to the WiX version). The Start menu
-  entry "Freefall" (all users) runs `autobot.cmd`. It first says that the
+  entry "Freefall" (all users) runs `ibot.cmd`. It first says that the
   Windows preview plans each task and shows what it would do, and does not
   click or type yet. It starts the brain in its own minimized window through
-  `autobot-brain.cmd`, unless a brain already answers. It waits up to a
+  `ibot-brain.cmd`, unless a brain already answers. It waits up to a
   minute for the connection check to pass (`freefall-windows --fake` with no
   task: fake backends, so the check installs no input hooks and captures no
   screen), then asks for tasks and runs each one with `freefall-windows` in
@@ -148,7 +148,7 @@ and `freefall-windows` both work by name in a new terminal (public #1105).
   MSI silently and checks the Apps and features entry (name, version,
   publisher, uninstall command), the Start menu entry and its target, the
   installed files, that the installed brain imports, and, with the PATH a
-  new terminal gets, that `autobot-brain.cmd` and `autobot` are
+  new terminal gets, that `ibot-brain.cmd` and `ibot` are
   found by name and the brain starts by name. Then it uninstalls
   and checks that the entry, the Start menu entry and the folder are gone.
 
@@ -190,7 +190,7 @@ and `freefall-windows` both work by name in a new terminal (public #1105).
   wheels (cffi, cryptography, msgpack, pillow, pydantic-core, pywin32,
   rpds-py, websockets). The build prints them; Smart App Control judges those
   by reputation.
-- **Isolated brain:** `autobot-brain.cmd` runs `python.exe -I -B`, so user
+- **Isolated brain:** `ibot-brain.cmd` runs `python.exe -I -B`, so user
   site-packages, `PYTHONPATH` and `PYTHONUSERBASE` cannot load code into it.
 - **No build-machine paths:** the client is built with `--remap-path-prefix`
   for the checkout and the cargo home, pip installs with `--no-compile`,
