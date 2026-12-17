@@ -55,12 +55,14 @@ $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME ".c
 $PreviousRustFlags = $env:RUSTFLAGS
 try {
   $env:RUSTFLAGS = "--remap-path-prefix=$Root=freefall --remap-path-prefix=$CargoHome=cargo"
-  cargo build --locked --release --manifest-path (Join-Path $Root "clients\Cargo.toml") -p freefall-windows --bin autobot
+  cargo build --locked --release --manifest-path (Join-Path $Root "clients\Cargo.toml") -p freefall-windows --bin autobot --bin autobot-tray
   if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 } finally {
   $env:RUSTFLAGS = $PreviousRustFlags
 }
-Copy-Item -LiteralPath (Join-Path $Root "clients\target\release\autobot.exe") -Destination (Join-Path $Stage "bin")
+foreach ($Exe in @("autobot.exe", "autobot-tray.exe")) {
+  Copy-Item -LiteralPath (Join-Path $Root "clients\target\release\$Exe") -Destination (Join-Path $Stage "bin")
+}
 
 Write-Host "2/4 python.org embeddable Python $PythonVersion, checked and signed"
 $PythonUrl = "https://www.python.org/ftp/python/$PythonVersion/python-$PythonVersion-embed-amd64.zip"

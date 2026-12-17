@@ -46,6 +46,14 @@ pub fn command(python: &Path, addr: SocketAddr) -> Command {
         .env("FREEFALL_EXIT_WITH_APP", "1")
         // A brain given an owner token serves only the app holding it.
         .env_remove("FREEFALL_OWNER_TOKEN");
+    // No console window of its own: started from the tray app (which has no
+    // console), python.exe would otherwise open one. Its output is piped.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
     cmd
 }
 

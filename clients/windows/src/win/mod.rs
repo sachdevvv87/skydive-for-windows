@@ -8,6 +8,7 @@ pub mod jpeg;
 pub mod mic;
 pub mod monitor;
 pub mod probe;
+pub mod tray;
 
 use freefall_client_core::backend::Backends;
 use freefall_client_core::privacy::TargetBinding;

@@ -11,6 +11,12 @@ publish.workspace = true
 name = "autobot"
 path = "src/main.rs"
 
+# The tray app: Ctrl+Space anywhere records a request and runs it with
+# autobot.exe; the menu picks the mode. Windows only.
+[[bin]]
+name = "autobot-tray"
+path = "src/bin/tray.rs"
+
 # Win32 test target for the end-to-end test on windows-latest: a window with
 # a text field, a password field and a button. On other OSes it only says so.
 [[bin]]
@@ -55,5 +61,6 @@ features = [
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ]

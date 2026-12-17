@@ -36,6 +36,7 @@ if (-not $Version) {
 $Logs = Split-Path -Parent $Msi
 $InstallDir = Join-Path $env:ProgramFiles "Autobot"
 $Shortcut = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\Autobot.lnk"
+$TerminalShortcut = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\Autobot (terminal).lnk"
 $UninstallKeys = @(
   "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
   "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
@@ -65,7 +66,7 @@ if ($Entry.Publisher -ne "Autobot") { throw "Apps and features: publisher '$($En
 if (-not ($Entry.UninstallString -match "MsiExec\.exe")) { throw "Apps and features: no uninstall command ($($Entry.UninstallString))" }
 Write-Host "Apps and features: $($Entry.DisplayName) $($Entry.DisplayVersion)"
 
-foreach ($f in @("autobot.cmd", "autobot-brain.cmd", "bin\autobot-brain.cmd", "bin\autobot.exe", "brain\python\python.exe", "LICENSE.txt")) {
+foreach ($f in @("autobot.cmd", "autobot-brain.cmd", "bin\autobot-brain.cmd", "bin\autobot.exe", "bin\autobot-tray.exe", "brain\python\python.exe", "LICENSE.txt")) {
   if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $f))) { throw "missing after install: $f" }
 }
 
@@ -105,11 +106,13 @@ try {
 $Launcher = [IO.File]::ReadAllText((Join-Path $InstallDir "autobot.cmd"))
 if ($Launcher -match "[^\r]`n") { throw "autobot.cmd was installed with LF-only line ends" }
 
-if (-not (Test-Path -LiteralPath $Shortcut)) { throw "no Start menu entry at $Shortcut" }
-$Link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
-$Want = Join-Path $InstallDir "autobot.cmd"
-if ($Link.TargetPath -ne $Want) { throw "the Start menu entry points at '$($Link.TargetPath)', expected '$Want'" }
-Write-Host "Start menu: Autobot -> $($Link.TargetPath)"
+foreach ($Pair in @(@($Shortcut, "bin\autobot-tray.exe"), @($TerminalShortcut, "autobot.cmd"))) {
+  if (-not (Test-Path -LiteralPath $Pair[0])) { throw "no Start menu entry at $($Pair[0])" }
+  $Link = (New-Object -ComObject WScript.Shell).CreateShortcut($Pair[0])
+  $Want = Join-Path $InstallDir $Pair[1]
+  if ($Link.TargetPath -ne $Want) { throw "the Start menu entry $($Pair[0]) points at '$($Link.TargetPath)', expected '$Want'" }
+  Write-Host "Start menu: $(Split-Path -Leaf $Pair[0]) -> $($Link.TargetPath)"
+}
 
 $Python = Join-Path $InstallDir "brain\python\python.exe"
 & $Python -I -B -c "import freefall.cli, pywintypes, win32api, win32con, win32job, mcp.os.win32.utilities; print('installed brain imports')"

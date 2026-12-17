@@ -23,12 +23,16 @@ Preview. The Windows client has been type-checked but not yet run on a real Wind
 | Esc twice stops everything | Built, needs testing on Windows |
 | Confirmation before sending, deleting, buying or paying | Works (from Freefall's brain) |
 | Push-to-talk voice: hold Ctrl+Space, speak, let go | Built, needs testing on Windows |
-| Tray app | Planned |
+| Tray app: lives in the notification area, picks dry run or background mode, starts the brain for you | Built, needs testing on Windows |
 | Real mouse and keyboard control, after your permission | Planned |
 | On-screen marker showing where it will act | Planned |
 | Installer (Autobot-x.y.z-x64.msi) built and checked by GitHub Actions | Works on GitHub's Windows machines |
 
-## Try it today (terminal, dry run)
+## Use it
+
+Install the MSI from the latest GitHub Actions run (the `windows-installer` download), then open **Autobot** from the Start menu. It sits in the tray, next to the clock. Hold Ctrl+Space, say what you want done, and let go. A notification tells you what happened. Right-click the tray icon to switch between dry run and background mode, or to quit. Set your model key first, for example `setx ANTHROPIC_API_KEY "your key"`, then sign out and back in.
+
+## Try it from source (terminal, dry run)
 
 Needs Windows 10 or 11 (x64), [Rust](https://rustup.rs) with the MSVC toolchain, Visual Studio Build Tools, and Python 3.11 or newer. Clone to a short path such as `C:\sfw`, because Windows linker paths over 260 characters fail.
 

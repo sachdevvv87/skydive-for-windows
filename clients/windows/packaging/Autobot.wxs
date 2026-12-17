@@ -42,7 +42,7 @@
       <Environment Id="AutobotPath" Name="PATH" Value="[INSTALLFOLDER]bin" Permanent="no" Part="last" Action="set" System="yes" />
     </Component>
 
-    <!-- The Start menu entry, for all users (ProgramMenuFolder is the common
+    <!-- The Start menu entries, for all users (ProgramMenuFolder is the common
          Start menu in a per-machine install). cmd.exe runs the launcher, so
          no new program ships for it. A shortcut's component needs a registry
          key path under HKCU (ICE43), as in WiX's own Start menu example. -->
@@ -50,7 +50,12 @@
       <Component Id="StartMenuEntry" Guid="3F6C1B7A-9D2E-4E51-A8C4-6B0F2D9E7C13">
         <Shortcut Id="AutobotStart"
                   Name="Autobot"
-                  Description="Start the Autobot brain and give it tasks"
+                  Description="Autobot in the tray: hold Ctrl+Space and speak"
+                  Target="[INSTALLFOLDER]bin\autobot-tray.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="AutobotTerminal"
+                  Name="Autobot (terminal)"
+                  Description="Start the Autobot brain and type tasks"
                   Target="[INSTALLFOLDER]autobot.cmd"
                   WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue Root="HKCU" Key="Software\Autobot" Name="StartMenuEntry" Type="integer" Value="1" KeyPath="yes" />
@@ -68,7 +73,7 @@
     <ui:WixUI Id="WixUI_Minimal" />
     <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
     <SetProperty Id="WIXUI_EXITDIALOGOPTIONALTEXT"
-                 Value="Autobot is installed in [INSTALLFOLDER]. Start it from the Start menu: Autobot."
+                 Value="Autobot is installed in [INSTALLFOLDER]. Start it from the Start menu: Autobot. It sits in the tray: hold Ctrl+Space and speak."
                  After="CostFinalize"
                  Sequence="ui" />
   </Package>
