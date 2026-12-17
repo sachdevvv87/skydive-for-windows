@@ -31,6 +31,10 @@ pub struct ClientConfig {
     /// `platform` in session.create (macos, windows, linux): the brain plans
     /// ctrl shortcuts on Windows and Linux. From the client name by default.
     pub platform: Option<String>,
+    /// The token the app that started the brain gave it (the tray app passes
+    /// it on). Set: session.create carries the owner proof, and the brain
+    /// must prove the token back.
+    pub owner_token: Option<String>,
 }
 
 impl ClientConfig {
@@ -42,6 +46,7 @@ impl ClientConfig {
             drive_consent: false,
             confirm: ConfirmPolicy::Deny,
             platform: platform_of(client_name).map(str::to_string),
+            owner_token: None,
         }
     }
 }
@@ -190,7 +195,7 @@ impl<T: Transport> Client<T> {
         {
             displays[..=index].rotate_right(1);
         }
-        let create = SessionCreate {
+        let mut create = SessionCreate {
             client: self.cfg.client_name.clone(),
             displays,
             modes,
@@ -204,11 +209,24 @@ impl<T: Transport> Client<T> {
             capabilities,
             drive_consent: (self.cfg.mode == Mode::Drive).then_some(self.cfg.drive_consent),
             platform: self.cfg.platform.clone(),
+            owner_nonce: None,
+            owner_proof: None,
         };
+        let owner = self.cfg.owner_token.clone().map(|token| (token, crate::owner::nonce()));
+        if let Some((token, nonce)) = &owner {
+            create.owner_proof = Some(crate::owner::proof(token, crate::owner::APP_ROLE, nonce));
+            create.owner_nonce = Some(nonce.clone());
+        }
         self.send(ev::SESSION_CREATE, &create)?;
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
             if let Some(BrainEvent::SessionCreated(c)) = self.pump(deadline - Instant::now())? {
+                if let Some((token, nonce)) = &owner {
+                    let want = crate::owner::proof(token, crate::owner::BRAIN_ROLE, nonce);
+                    if !c.owner_proof.as_deref().is_some_and(|got| crate::owner::same(got, &want)) {
+                        return Err("the brain at this address is not the one Autobot started, so nothing was shared with it".into());
+                    }
+                }
                 return Ok(c);
             }
         }

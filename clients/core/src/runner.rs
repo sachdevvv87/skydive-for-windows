@@ -33,6 +33,12 @@ pub struct Args {
     pub private: Option<String>,
     pub fake: bool,
     pub seconds: u64,
+    /// `--drive-consented`: the user allowed real mouse and keyboard control
+    /// (the tray app's prompt). Drive mode is refused without it.
+    pub drive_consented: bool,
+    /// The brain's owner token, passed on by the app that started the brain
+    /// (never a flag: the tray app sets it in this process's environment).
+    pub owner_token: Option<String>,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -45,6 +51,8 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         private: None,
         fake: false,
         seconds: 30,
+        drive_consented: false,
+        owner_token: None,
     };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -58,20 +66,20 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--fake" => a.fake = true,
             "--voice" => a.voice = true,
             "--voice-stdin" => a.voice_stdin = true,
+            "--drive-consented" => a.drive_consented = true,
             "--help" | "-h" => return Err(USAGE.into()),
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         }
     }
-    // TODO(drive): drive stays refused until (1) a consent flow exists and
-    // (2) the drive fixes from the #55 review have run on a real Windows
-    // desktop: held keys left out of the modifier guard and released on Esc
-    // twice, takeover, a cut-short SendInput and exit (plan::Held,
-    // Input::release_all, Client's Drop); takeover firing while a batch runs
-    // (Client::poll_user before every command); drive points and keys
-    // refused outside the target in Private mode (keys::require_on_target).
-    // All are built and tested with fakes; none has run on Windows yet.
-    if a.mode == Mode::Drive {
-        return Err("drive mode needs the app's consent flow, which this headless client does not have".into());
+    // Drive needs the user's yes, given in the tray app's prompt, and a
+    // brain that grants it (the brain the tray app started, which this run
+    // proves it owns, or one whose config sets drive_allowed). Still to run
+    // on a real Windows desktop: the #55 review's drive fixes (held keys
+    // released on Esc twice, takeover, a cut-short SendInput; takeover while
+    // a batch runs; Private mode refusing points outside the target). All are
+    // built and tested with fakes.
+    if a.mode == Mode::Drive && !a.drive_consented {
+        return Err("drive mode moves your real mouse and keyboard: turn it on from the Autobot tray menu, which asks you first".into());
     }
     if [a.voice, a.voice_stdin, a.text.is_some()].iter().filter(|x| **x).count() > 1 {
         return Err("use one of --text, --voice or --voice-stdin".into());
@@ -83,7 +91,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
 }
 
 pub const USAGE: &str =
-    "usage: --fake [--brain URL] [--text TEXT | --voice] [--mode dry-run|background|guide] [--private NAME] [--seconds N]";
+    "usage: --fake [--brain URL] [--text TEXT | --voice | --voice-stdin] [--mode dry-run|background|guide|drive --drive-consented] [--private NAME] [--seconds N]";
 
 /// The fake app instance `--private` binds to in fake runs.
 pub const FAKE_TARGET: TargetBinding = TargetBinding {
@@ -216,6 +224,8 @@ fn run_request(
     }
     let mut cfg = ClientConfig::new(client_name);
     cfg.mode = a.mode;
+    cfg.drive_consent = a.mode == Mode::Drive && a.drive_consented;
+    cfg.owner_token = a.owner_token.clone();
     if let Some(name) = &a.private {
         // Select once. Capture still checks the bound instance on every frame.
         let display = if cfg.platform.as_deref() == Some("windows") {
@@ -480,6 +490,8 @@ mod tests {
         );
         assert!(parse_args(&s(&["--text", "  "])).is_err());
         assert!(parse_args(&s(&["--mode", "drive"])).is_err());
+        let drive = parse_args(&s(&["--mode", "drive", "--drive-consented"])).unwrap();
+        assert_eq!((drive.mode, drive.drive_consented), (Mode::Drive, true));
         assert!(parse_args(&s(&["--mode"])).is_err());
         assert!(parse_args(&s(&["--bogus"])).is_err());
         assert_eq!(

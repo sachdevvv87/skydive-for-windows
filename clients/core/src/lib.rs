@@ -7,6 +7,7 @@
 //! backends behind the traits in [`backend`].
 
 pub mod audio;
+pub mod owner;
 pub mod backend;
 pub mod fakes;
 pub mod lines;

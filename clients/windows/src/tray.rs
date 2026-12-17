@@ -1,12 +1,14 @@
 //! What the tray app shows, kept apart from Win32 so it can be tested on any
 //! OS: which mode a run uses and what the notification says when it ends.
 
-/// The tray menu's two modes. Drive mode (real mouse and keyboard) is not
-/// offered until it has its own permission prompt.
+/// The tray menu's modes. Drive (real mouse and keyboard) is chosen only
+/// after the user says yes to [`DRIVE_PROMPT`], and lasts until the tray app
+/// quits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrayMode {
     DryRun,
     Background,
+    Drive,
 }
 
 impl TrayMode {
@@ -14,9 +16,28 @@ impl TrayMode {
         match self {
             TrayMode::DryRun => "dry-run",
             TrayMode::Background => "background",
+            TrayMode::Drive => "drive",
         }
     }
 }
+
+/// How long one spoken request may run, recording included.
+pub const REQUEST_SECONDS: u64 = 180;
+
+/// The arguments for one `autobot.exe` run of a spoken request.
+pub fn client_args(mode: TrayMode) -> Vec<String> {
+    let mut args: Vec<String> = ["--voice-stdin", "--mode", mode.arg(), "--seconds"].map(String::from).into();
+    args.push(REQUEST_SECONDS.to_string());
+    if mode == TrayMode::Drive {
+        args.push("--drive-consented".into());
+    }
+    args
+}
+
+/// The permission prompt shown before Drive mode is turned on.
+pub const DRIVE_PROMPT: &str = "Drive mode lets Autobot move your mouse and type with your keyboard in the app in front of you, as if it were you.\n\n\
+It still asks before sending, deleting, buying or paying. Press Esc twice at any time to stop it, and keep your hands off the mouse and keyboard while it works.\n\n\
+Allow Drive mode until you quit Autobot?";
 
 /// Notification text is capped by Windows at 255 characters (szInfo).
 pub const NOTE_MAX: usize = 255;
@@ -77,5 +98,19 @@ mod tests {
     fn modes_map_to_client_flags() {
         assert_eq!(TrayMode::DryRun.arg(), "dry-run");
         assert_eq!(TrayMode::Background.arg(), "background");
+        assert_eq!(client_args(TrayMode::Background), ["--voice-stdin", "--mode", "background", "--seconds", "180"]);
+        assert_eq!(
+            client_args(TrayMode::Drive),
+            ["--voice-stdin", "--mode", "drive", "--seconds", "180", "--drive-consented"]
+        );
+    }
+
+    #[test]
+    fn the_client_accepts_what_the_tray_sends() {
+        for mode in [TrayMode::DryRun, TrayMode::Background, TrayMode::Drive] {
+            let a = freefall_client_core::runner::parse_args(&client_args(mode)).unwrap();
+            assert_eq!(a.mode.as_str(), mode.arg());
+            assert!(a.voice_stdin);
+        }
     }
 }

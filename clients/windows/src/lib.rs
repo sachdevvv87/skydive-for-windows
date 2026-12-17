@@ -60,10 +60,16 @@ pub fn disclosure(a: &Args) -> String {
 
 /// The binary: `--fake` runs the fake backends on any OS; otherwise the real
 /// Windows backends (Windows only).
+/// The brain's owner token, set by the tray app for the runs it starts.
+pub const OWNER_TOKEN_ENV: &str = "AUTOBOT_OWNER_TOKEN";
+
 pub fn main() -> i32 {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let a = match runner::parse_args(&args) {
-        Ok(a) => a,
+        Ok(mut a) => {
+            a.owner_token = std::env::var(OWNER_TOKEN_ENV).ok().filter(|t| t.len() >= freefall_client_core::owner::MIN_TOKEN);
+            a
+        }
         Err(e) => {
             eprintln!("{e}");
             return 2;

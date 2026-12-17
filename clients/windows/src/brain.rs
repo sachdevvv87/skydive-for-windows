@@ -45,7 +45,8 @@ pub fn command(python: &Path, addr: SocketAddr) -> Command {
         // even if it crashes, so no brain outlives the run.
         .env("FREEFALL_EXIT_WITH_APP", "1")
         // A brain given an owner token serves only the app holding it.
-        .env_remove("FREEFALL_OWNER_TOKEN");
+        .env_remove("FREEFALL_OWNER_TOKEN")
+        .env_remove(crate::OWNER_TOKEN_ENV);
     // No console window of its own: started from the tray app (which has no
     // console), python.exe would otherwise open one. Its output is piped.
     #[cfg(windows)]
@@ -194,6 +195,13 @@ fn describe(status: ExitStatus) -> String {
 /// else) already listens, or there is no bundled brain: the run then
 /// connects, or says it cannot reach the brain, as before.
 pub fn ensure(url: &str, exe: &Path, wait: Duration) -> Result<Option<StartedBrain>, String> {
+    ensure_owned(url, exe, wait, None)
+}
+
+/// [`ensure`], with the brain given `owner_token` when this call starts it:
+/// that brain then serves only sessions that prove the token, and lets them
+/// turn on Drive. The tray app uses it.
+pub fn ensure_owned(url: &str, exe: &Path, wait: Duration, owner_token: Option<&str>) -> Result<Option<StartedBrain>, String> {
     let addr = freefall_client_core::transport::loopback_addr(url)?;
     if listening(addr) {
         return Ok(None);
@@ -202,7 +210,11 @@ pub fn ensure(url: &str, exe: &Path, wait: Duration) -> Result<Option<StartedBra
         return Ok(None);
     };
     eprintln!("No brain is running at {addr}: starting the bundled brain. It stops when this run ends.");
-    StartedBrain::start(command(&python, addr), addr, wait).map(Some)
+    let mut cmd = command(&python, addr);
+    if let Some(token) = owner_token {
+        cmd.env("FREEFALL_OWNER_TOKEN", token);
+    }
+    StartedBrain::start(cmd, addr, wait).map(Some)
 }
 
 /// The hint added to "cannot reach the brain" when this client did not

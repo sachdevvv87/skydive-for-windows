@@ -9,13 +9,14 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
 
 use freefall_client_core::audio::{VoiceEvent, VoiceSource};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY,
@@ -23,8 +24,8 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW, GetCursorPos,
-    GetMessageW, IDI_APPLICATION, LoadIconW, MB_ICONERROR, MB_OK, MENU_ITEM_FLAGS, MF_CHECKED, MF_SEPARATOR,
-    MF_STRING, MSG, MessageBoxW, PostQuitMessage, RegisterClassW, SetForegroundWindow, TPM_RETURNCMD,
+    GetMessageW, IDI_APPLICATION, IDYES, LoadIconW, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OK,
+    MB_YESNO, MENU_ITEM_FLAGS, MF_CHECKED, MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PostQuitMessage, RegisterClassW, SetForegroundWindow, TPM_RETURNCMD,
     TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_CONTEXTMENU, WM_DESTROY,
     WM_LBUTTONUP, WM_RBUTTONUP, WNDCLASSW, WS_OVERLAPPED,
 };
@@ -32,24 +33,53 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use super::mic::PushToTalk;
 use crate::brain::{self, StartedBrain};
-use crate::tray::{TrayMode, summary};
+use crate::tray::{DRIVE_PROMPT, TrayMode, client_args, summary};
 
 const WM_TRAY: u32 = WM_APP + 1;
 const ICON_ID: u32 = 1;
 const CMD_DRY_RUN: usize = 1;
 const CMD_BACKGROUND: usize = 2;
 const CMD_QUIT: usize = 3;
+const CMD_DRIVE: usize = 4;
 /// CREATE_NO_WINDOW: autobot.exe is a console program; no console pops up.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const TIP: &str = "Autobot: hold Ctrl+Space and speak";
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
-static BACKGROUND: AtomicU8 = AtomicU8::new(0);
+static MODE: AtomicU8 = AtomicU8::new(0);
 static BUSY: AtomicBool = AtomicBool::new(false);
 static BRAIN: Mutex<Option<StartedBrain>> = Mutex::new(None);
+/// The owner token of the brain this app started; unset when a brain was
+/// already running (then Drive is not offered: that brain is not ours).
+static TOKEN: OnceLock<String> = OnceLock::new();
 
 fn mode() -> TrayMode {
-    if BACKGROUND.load(Ordering::SeqCst) == 1 { TrayMode::Background } else { TrayMode::DryRun }
+    match MODE.load(Ordering::SeqCst) {
+        1 => TrayMode::Background,
+        2 => TrayMode::Drive,
+        _ => TrayMode::DryRun,
+    }
+}
+
+fn set_mode(mode: TrayMode) {
+    MODE.store(
+        match mode {
+            TrayMode::DryRun => 0,
+            TrayMode::Background => 1,
+            TrayMode::Drive => 2,
+        },
+        Ordering::SeqCst,
+    );
+}
+
+/// 32 random bytes from the system's generator, as 64 hex characters.
+fn random_token() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    // SAFETY: fills a buffer this function owns.
+    unsafe { BCryptGenRandom(None, &mut bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }
+        .ok()
+        .map_err(|e| format!("no random numbers from Windows: {e}"))?;
+    Ok(freefall_client_core::owner::hex(&bytes))
 }
 
 fn window() -> HWND {
@@ -172,8 +202,15 @@ fn worker(exe: &Path, client: &Path) {
     if addr.is_some_and(|a| !brain::listening(a)) {
         notify("Starting Autobot. This can take up to a minute the first time.", false);
     }
-    match brain::ensure(&url, exe, brain::START_WAIT) {
+    let token = match random_token() {
+        Ok(t) => t,
+        Err(e) => return notify(&e, true),
+    };
+    match brain::ensure_owned(&url, exe, brain::START_WAIT, Some(&token)) {
         Ok(started) => {
+            if started.is_some() {
+                let _ = TOKEN.set(token);
+            }
             if let Ok(mut b) = BRAIN.lock() {
                 *b = started;
             }
@@ -256,9 +293,12 @@ fn stream(stdin: &mut impl Write, first: Vec<u8>, ptt: &mut PushToTalk) -> Resul
 }
 
 fn spawn_client(client: &Path) -> Result<Child, String> {
-    Command::new(client)
-        .args(["--voice-stdin", "--mode", mode().arg()])
-        .stdin(Stdio::piped())
+    let mut cmd = Command::new(client);
+    cmd.args(client_args(mode()));
+    if let Some(token) = TOKEN.get() {
+        cmd.env(crate::OWNER_TOKEN_ENV, token);
+    }
+    cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW)
@@ -282,9 +322,10 @@ unsafe fn show_menu(hwnd: HWND) -> usize {
     // SAFETY: a popup menu created, shown and destroyed here.
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return 0 };
-        let background = mode() == TrayMode::Background;
-        let _ = AppendMenuW(menu, menu_flags(!background), CMD_DRY_RUN, w!("Dry run: show what it would do"));
-        let _ = AppendMenuW(menu, menu_flags(background), CMD_BACKGROUND, w!("Background: act inside apps"));
+        let now = mode();
+        let _ = AppendMenuW(menu, menu_flags(now == TrayMode::DryRun), CMD_DRY_RUN, w!("Dry run: show what it would do"));
+        let _ = AppendMenuW(menu, menu_flags(now == TrayMode::Background), CMD_BACKGROUND, w!("Background: act inside apps"));
+        let _ = AppendMenuW(menu, menu_flags(now == TrayMode::Drive), CMD_DRIVE, w!("Drive: use my mouse and keyboard"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(menu, MF_STRING, CMD_QUIT, w!("Quit Autobot"));
         let mut at = POINT::default();
@@ -297,6 +338,33 @@ unsafe fn show_menu(hwnd: HWND) -> usize {
     }
 }
 
+/// The permission prompt for Drive. Drive stays off unless the user says
+/// yes; the yes lasts until the tray app quits and is never saved.
+unsafe fn ask_for_drive(hwnd: HWND) {
+    if mode() == TrayMode::Drive {
+        return;
+    }
+    if TOKEN.get().is_none() {
+        return notify(
+            "Drive needs the brain Autobot starts itself. Close other Autobot windows, then quit and reopen Autobot.",
+            true,
+        );
+    }
+    // SAFETY: a modal message box owned by our window.
+    let answer = unsafe {
+        MessageBoxW(
+            Some(hwnd),
+            &HSTRING::from(DRIVE_PROMPT),
+            w!("Allow Autobot to use your mouse and keyboard?"),
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+        )
+    };
+    if answer == IDYES {
+        set_mode(TrayMode::Drive);
+        notify("Drive is on until you quit Autobot. Esc twice stops a task.", false);
+    }
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // SAFETY: called by Windows on this thread for our own window.
     unsafe {
@@ -306,13 +374,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 if event == WM_RBUTTONUP || event == WM_LBUTTONUP || event == WM_CONTEXTMENU {
                     match show_menu(hwnd) {
                         CMD_DRY_RUN => {
-                            BACKGROUND.store(0, Ordering::SeqCst);
+                            set_mode(TrayMode::DryRun);
                             notify("Dry run: Autobot shows what it would do and touches nothing.", false);
                         }
                         CMD_BACKGROUND => {
-                            BACKGROUND.store(1, Ordering::SeqCst);
+                            set_mode(TrayMode::Background);
                             notify("Background: Autobot acts inside apps without moving your pointer.", false);
                         }
+                        CMD_DRIVE => ask_for_drive(hwnd),
                         CMD_QUIT => PostQuitMessage(0),
                         _ => {}
                     }
