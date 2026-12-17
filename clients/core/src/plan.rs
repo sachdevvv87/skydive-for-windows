@@ -178,6 +178,15 @@ impl Held {
 }
 
 /// Events for a pixel line. Element lines go through accessibility instead.
+/// Where the first pointer event lands (screen pixels): the on-screen
+/// marker's place. None for keys, text and waits.
+pub fn first_point(events: &[PlannedEvent]) -> Option<(f64, f64)> {
+    events.iter().find_map(|e| match e {
+        PlannedEvent::MouseMove { x, y } => Some((*x, *y)),
+        _ => None,
+    })
+}
+
 pub fn plan(line: &Line, map: &Mapping) -> Result<Vec<PlannedEvent>, String> {
     use PlannedEvent::*;
     let at = |x, y| map.to_global(x, y).map(|(x, y)| MouseMove { x, y });

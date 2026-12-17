@@ -25,7 +25,7 @@ Preview. The Windows client has been type-checked but not yet run on a real Wind
 | Push-to-talk voice: hold Ctrl+Space, speak, let go | Built, needs testing on Windows |
 | Tray app: lives in the notification area, picks dry run or background mode, starts the brain for you | Built, needs testing on Windows |
 | Real mouse and keyboard control (Drive), only after you say yes in a prompt | Built, needs testing on Windows |
-| On-screen marker showing where it will act | Planned |
+| On-screen marker: a blue ring where it is about to click (or would, in dry run), hidden from screen capture | Built, needs testing on Windows |
 | Installer (iBot-x.y.z-x64.msi) built and checked by GitHub Actions | Works on GitHub's Windows machines |
 
 ## Use it

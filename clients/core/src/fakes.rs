@@ -108,9 +108,14 @@ pub struct FakeInput {
     /// Every release, with what it let go of.
     pub released: Rc<RefCell<Vec<Vec<String>>>>,
     pub fail_after: Rc<RefCell<Option<usize>>>,
+    /// Every on-screen marker shown.
+    pub marks: Rc<RefCell<Vec<(f64, f64)>>>,
 }
 
 impl Input for FakeInput {
+    fn mark(&mut self, x: f64, y: f64) {
+        self.marks.borrow_mut().push((x, y));
+    }
     fn name(&self) -> &'static str {
         "fake"
     }
@@ -184,6 +189,7 @@ pub struct FakeHandles {
     pub held: Rc<RefCell<Held>>,
     pub released: Rc<RefCell<Vec<Vec<String>>>>,
     pub fail_after: Rc<RefCell<Option<usize>>>,
+    pub marks: Rc<RefCell<Vec<(f64, f64)>>>,
     pub alive: Rc<RefCell<HashMap<u32, u64>>>,
 }
 
@@ -212,6 +218,7 @@ pub fn backends(target: Option<TargetBinding>) -> (Backends, FakeHandles) {
         held: input.held.clone(),
         released: input.released.clone(),
         fail_after: input.fail_after.clone(),
+        marks: input.marks.clone(),
         alive: probe.alive.clone(),
     };
     (

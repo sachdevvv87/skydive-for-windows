@@ -81,6 +81,10 @@ pub trait Input {
     fn let_go(&mut self) -> Result<Vec<String>, String> {
         self.release_all()
     }
+    /// Show the user where the next pointer action lands (the on-screen
+    /// marker), in every mode, dry run included. Never posts input and is
+    /// never in the captured frames. Default: nothing.
+    fn mark(&mut self, _x: f64, _y: f64) {}
 }
 
 /// Every OS seam a client needs, boxed so the session is OS-neutral.

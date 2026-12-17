@@ -133,6 +133,8 @@ fn commands_inherit_the_batch_frame_unless_they_name_their_own() {
     ]}));
     assert_eq!(results[0]["ok"], true, "{results}");
     assert_eq!(results[0]["observed"]["planned"][0], "mouse_move 10.5 20.5");
+    // Dry run still shows the marker where the click would land.
+    assert_eq!(h.marks.borrow().first(), Some(&(10.5, 20.5)));
     assert_eq!(results[1]["ok"], true);
     assert_eq!(results[2]["error"], "no_frame_mapping");
 

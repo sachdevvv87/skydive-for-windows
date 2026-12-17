@@ -33,6 +33,14 @@ use crate::winlist;
 #[derive(Default)]
 pub struct WinInput {
     held: Held,
+    /// The on-screen marker; None when it could not be shown.
+    marker: Option<super::marker::Marker>,
+}
+
+impl WinInput {
+    pub fn with_marker() -> Self {
+        WinInput { held: Held::default(), marker: super::marker::Marker::start() }
+    }
 }
 
 fn err(what: &'static str) -> impl Fn(windows::core::Error) -> String {
@@ -285,6 +293,12 @@ impl Input for WinInput {
             Mode::Background => background(events, target.ok_or("no_target_app")?),
             Mode::Drive => self.drive(events, target),
             Mode::DryRun | Mode::Guide => Err("bad_command: nothing is posted in this mode".into()),
+        }
+    }
+
+    fn mark(&mut self, x: f64, y: f64) {
+        if let Some(m) = &self.marker {
+            m.show(x, y);
         }
     }
 
