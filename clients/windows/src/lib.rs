@@ -31,6 +31,7 @@ pub mod winlist;
 #[cfg(windows)]
 pub mod win;
 
+use freefall_client_core::audio::{ScriptedVoice, VoiceEvent};
 use freefall_client_core::fakes;
 use freefall_client_core::runner::{self, Args, FAKE_TARGET, RunHooks};
 
@@ -72,7 +73,15 @@ pub fn main() -> i32 {
         // --fake never starts a brain: it is the Start menu entry's check
         // for one that already answers.
         let backends = fakes::backends(a.private.as_ref().map(|_| FAKE_TARGET)).0;
-        runner::run_with_output(CLIENT_NAME, &a, backends, RunHooks::fake(), print).map_err(explain)
+        if a.voice {
+            // A scripted half second of silence: the brain gets a real audio
+            // request without a microphone.
+            let mut voice = ScriptedVoice(vec![VoiceEvent::Chunk(vec![0; 24_000])].into());
+            runner::run_voice_with_output(CLIENT_NAME, &a, backends, RunHooks::fake(), &mut voice, print)
+                .map_err(explain)
+        } else {
+            runner::run_with_output(CLIENT_NAME, &a, backends, RunHooks::fake(), print).map_err(explain)
+        }
     } else {
         run_real(&a, print)
     };
@@ -123,6 +132,10 @@ fn real(a: &Args, output: impl FnMut(String)) -> Result<(), String> {
         // The session owns the monitor; the hooks come off when it ends.
         user_events: Box::new(move || monitor.drain()),
     };
+    if a.voice {
+        let mut ptt = win::mic::PushToTalk::start(true)?;
+        return runner::run_voice_with_output(CLIENT_NAME, a, backends, hooks, &mut ptt, output);
+    }
     runner::run_with_output(CLIENT_NAME, a, backends, hooks, output)
 }
 

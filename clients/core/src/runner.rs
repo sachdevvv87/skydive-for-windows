@@ -12,6 +12,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::audio::{VoiceEvent, VoiceSource};
 use crate::backend::Backends;
 use crate::fakes;
 use crate::privacy::{CaptureScope, TargetBinding, private_display};
@@ -23,6 +24,8 @@ use crate::transport::{Transport, WsTransport};
 pub struct Args {
     pub brain: String,
     pub text: Option<String>,
+    /// Speak the request: push to talk (Ctrl+Space) instead of `--text`.
+    pub voice: bool,
     pub mode: Mode,
     pub private: Option<String>,
     pub fake: bool,
@@ -33,6 +36,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut a = Args {
         brain: DEFAULT_BRAIN_URL.into(),
         text: None,
+        voice: false,
         mode: Mode::DryRun,
         private: None,
         fake: false,
@@ -48,6 +52,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--private" => a.private = Some(value()?),
             "--seconds" => a.seconds = value()?.parse().map_err(|_| "seconds must be a number")?,
             "--fake" => a.fake = true,
+            "--voice" => a.voice = true,
             "--help" | "-h" => return Err(USAGE.into()),
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         }
@@ -63,6 +68,9 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
     if a.mode == Mode::Drive {
         return Err("drive mode needs the app's consent flow, which this headless client does not have".into());
     }
+    if a.voice && a.text.is_some() {
+        return Err("use --text or --voice, not both".into());
+    }
     if a.text.as_ref().is_some_and(|text| text.trim().is_empty()) {
         return Err("--text needs a non-empty request".into());
     }
@@ -70,7 +78,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
 }
 
 pub const USAGE: &str =
-    "usage: --fake [--brain URL] [--text TEXT] [--mode dry-run|background|guide] [--private NAME] [--seconds N]";
+    "usage: --fake [--brain URL] [--text TEXT | --voice] [--mode dry-run|background|guide] [--private NAME] [--seconds N]";
 
 /// The fake app instance `--private` binds to in fake runs.
 pub const FAKE_TARGET: TargetBinding = TargetBinding {
@@ -159,10 +167,46 @@ pub fn run_with_output(
     a: &Args,
     backends: Backends,
     hooks: RunHooks,
+    output: impl FnMut(String),
+) -> Result<(), String> {
+    run_request(client_name, a, backends, hooks, Request::Text(a.text.as_deref()), output)
+}
+
+/// [`run_with_output`] where the request is spoken: the client streams the
+/// push-to-talk recording from `voice` and the brain transcribes it.
+pub fn run_voice_with_output(
+    client_name: &str,
+    a: &Args,
+    backends: Backends,
+    hooks: RunHooks,
+    voice: &mut dyn VoiceSource,
+    output: impl FnMut(String),
+) -> Result<(), String> {
+    run_request(client_name, a, backends, hooks, Request::Voice(voice), output)
+}
+
+/// What the user asks for in one run.
+pub enum Request<'a> {
+    /// Typed text, or `None` for a connection check only.
+    Text(Option<&'a str>),
+    /// A push-to-talk recording.
+    Voice(&'a mut dyn VoiceSource),
+}
+
+/// Longest wait for the talk key to be pressed and let go.
+pub const VOICE_WAIT: Duration = Duration::from_secs(180);
+
+fn run_request(
+    client_name: &str,
+    a: &Args,
+    backends: Backends,
+    hooks: RunHooks,
+    request: Request<'_>,
     mut output: impl FnMut(String),
 ) -> Result<(), String> {
     // Don't submit a task the client would abandon at once.
-    if a.text.is_some() && a.seconds == 0 {
+    let has_task = !matches!(request, Request::Text(None));
+    if has_task && a.seconds == 0 {
         return Err(TASK_TIMEOUT.into());
     }
     let mut cfg = ClientConfig::new(client_name);
@@ -199,15 +243,27 @@ pub fn run_with_output(
         // no trace: the run exited 0 with nothing on screen (#793).
         output("first capture sent no frame".into());
     }
-    let outcome = match &a.text {
-        None => {
+    let outcome = match request {
+        Request::Text(None) => {
             output("no --text: connection check only".into());
             Ok(())
         }
-        Some(text) => {
+        Request::Text(Some(text)) => {
             c.send_text(text)?;
             let start = Instant::now();
             wait_for_task(&mut c, Duration::from_secs(a.seconds), || start.elapsed())
+        }
+        Request::Voice(voice) => {
+            output("hold Ctrl+Space and speak, let go to send".into());
+            let wait = Instant::now();
+            match stream_voice(&mut c, voice, VOICE_WAIT, || wait.elapsed())? {
+                true => {
+                    output("heard you, planning".into());
+                    let start = Instant::now();
+                    wait_for_task(&mut c, Duration::from_secs(a.seconds), || start.elapsed())
+                }
+                false => Ok(()),
+            }
         }
     };
     // Exit: let go of anything the agent still holds (the Drop does it too,
@@ -265,6 +321,41 @@ pub fn log_lines(prefix: &str, log: impl IntoIterator<Item = String>) -> Vec<Str
 /// pressed Esc twice (their own stop, reported as a line); an error when the
 /// brain stopped it or `budget` ran out. Polls take the remaining budget, so a
 /// huge `--seconds` never overflows an `Instant`.
+/// Sends the recording chunk by chunk, then `input.audio.end`. Returns false
+/// when nothing was sent because Esc twice stopped the session; an error
+/// when the talk key was never used within `budget`.
+fn stream_voice<T: Transport>(
+    c: &mut Client<T>,
+    voice: &mut dyn VoiceSource,
+    budget: Duration,
+    mut elapsed: impl FnMut() -> Duration,
+) -> Result<bool, String> {
+    let mut sent = 0usize;
+    loop {
+        c.poll_user()?;
+        if c.stopped() {
+            return Ok(false);
+        }
+        if elapsed() >= budget {
+            return Err("no voice request: the talk key was not used in time".into());
+        }
+        match voice.next(Duration::from_millis(50))? {
+            VoiceEvent::Idle => {}
+            VoiceEvent::Chunk(pcm) => {
+                c.send_audio(&pcm)?;
+                sent += 1;
+            }
+            VoiceEvent::End if sent == 0 => {
+                return Err("no voice request: nothing was recorded".into());
+            }
+            VoiceEvent::End => {
+                c.end_audio()?;
+                return Ok(true);
+            }
+        }
+    }
+}
+
 fn wait_for_task<T: Transport>(
     c: &mut Client<T>,
     budget: Duration,
@@ -393,5 +484,36 @@ mod tests {
                 .as_deref(),
             Some("FixtureApp")
         );
+    }
+
+    #[test]
+    fn a_voice_request_streams_the_recording_then_ends_it() {
+        use crate::audio::{ScriptedVoice, VoiceEvent};
+        use crate::transport::{Incoming, mem_pair};
+        let (client_end, mut brain) = mem_pair();
+        let (backends, _) = fakes::backends(None);
+        let mut c = Client::new(ClientConfig::new("freefall-windows/0.2"), client_end, backends);
+        let mut voice = ScriptedVoice(
+            [VoiceEvent::Idle, VoiceEvent::Chunk(vec![0; 4800]), VoiceEvent::Chunk(vec![0; 200]), VoiceEvent::End].into(),
+        );
+        assert!(stream_voice(&mut c, &mut voice, Duration::from_secs(5), || Duration::ZERO).unwrap());
+        let mut audio = 0;
+        let mut ended = false;
+        while let Some(m) = brain.recv(Duration::from_millis(50)).unwrap() {
+            match m {
+                Incoming::Binary(_) => audio += 1,
+                Incoming::Text(t) => ended |= t.contains("input.audio.end"),
+                Incoming::Closed => break,
+            }
+        }
+        assert_eq!((audio, ended), (2, true));
+
+        // Nothing recorded, or the key never pressed in time: no request at all.
+        let (client_end, _brain) = mem_pair();
+        let mut c = Client::new(ClientConfig::new("freefall-windows/0.2"), client_end, fakes::backends(None).0);
+        let mut empty = ScriptedVoice([VoiceEvent::End].into());
+        assert!(stream_voice(&mut c, &mut empty, Duration::from_secs(5), || Duration::ZERO).is_err());
+        let mut idle = ScriptedVoice([VoiceEvent::Idle].into());
+        assert!(stream_voice(&mut c, &mut idle, Duration::from_secs(1), || Duration::from_secs(2)).is_err());
     }
 }

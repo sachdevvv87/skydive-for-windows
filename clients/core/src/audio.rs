@@ -4,6 +4,34 @@
 //!
 //! OS-neutral and tested on any OS. The Windows client feeds it from WASAPI.
 
+use std::time::Duration;
+
+/// What a push-to-talk recorder has for the session right now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VoiceEvent {
+    /// Still waiting for the talk key, or nothing new yet.
+    Idle,
+    /// PCM16 24 kHz mono audio, little endian.
+    Chunk(Vec<u8>),
+    /// The user let go of the talk key (or the recording hit its cap).
+    End,
+}
+
+/// A push-to-talk recorder: the Windows microphone, or a scripted fake.
+pub trait VoiceSource {
+    /// Waits up to `timeout` for the next event.
+    fn next(&mut self, timeout: Duration) -> Result<VoiceEvent, String>;
+}
+
+/// Replays scripted events, then reports `End`. For tests and `--fake`.
+pub struct ScriptedVoice(pub std::collections::VecDeque<VoiceEvent>);
+
+impl VoiceSource for ScriptedVoice {
+    fn next(&mut self, _timeout: Duration) -> Result<VoiceEvent, String> {
+        Ok(self.0.pop_front().unwrap_or(VoiceEvent::End))
+    }
+}
+
 /// Sample rate the brain expects (`x-media` in the protocol).
 pub const BRAIN_RATE: u32 = 24_000;
 /// One `AudioIn` frame: 100 ms at 24 kHz, 16-bit mono.

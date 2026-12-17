@@ -91,6 +91,8 @@ pub struct Client<T: Transport> {
     ids: u64,
     pub session: Option<String>,
     seq: u32,
+    /// Sequence number of the last `AudioIn` frame (push to talk).
+    audio_seq: u32,
     frames: VecDeque<(u32, Mapping)>,
     guard: FrameGuard,
     tables: VecDeque<(String, Vec<AxElement>)>,
@@ -128,6 +130,7 @@ impl<T: Transport> Client<T> {
             ids: 0,
             session: None,
             seq: 0,
+            audio_seq: 0,
             frames: VecDeque::new(),
             guard,
             tables: VecDeque::new(),
@@ -214,6 +217,26 @@ impl<T: Transport> Client<T> {
 
     pub fn send_text(&mut self, text: &str) -> Result<(), String> {
         self.send(ev::INPUT_TEXT_APPEND, &json!({ "text": text }))
+    }
+
+    /// One chunk of push-to-talk audio: PCM16 24 kHz mono, little endian
+    /// (see [`crate::audio`]). Nothing is planned until [`Self::end_audio`].
+    pub fn send_audio(&mut self, pcm: &[u8]) -> Result<(), String> {
+        if self.stopped {
+            return Err("stopped".into());
+        }
+        if pcm.is_empty() || pcm.len() % 2 != 0 {
+            return Err("audio chunk must be whole 16-bit samples".into());
+        }
+        self.audio_seq += 1;
+        let frame = media::encode(MediaKind::AudioIn, self.now(), self.audio_seq, pcm);
+        self.t.send_binary(frame)
+    }
+
+    /// The user let go of the talk key: the brain transcribes what it got
+    /// and plans it like typed text.
+    pub fn end_audio(&mut self) -> Result<(), String> {
+        self.send(ev::INPUT_AUDIO_END, &json!({}))
     }
 
     /// Capture and send one frame if the scope allows it, then the target's
@@ -733,5 +756,37 @@ mod tests {
         assert_eq!(refusal_hint(&[]), None, "nothing to post");
         let mixed = [planned("click 1 1"), planned("press a")].concat();
         assert_eq!(refusal_hint(&mixed), None, "both families: no guess");
+    }
+
+    #[test]
+    fn push_to_talk_sends_audio_frames_then_audio_end() {
+        use crate::transport::{Incoming, Transport, mem_pair};
+        let (client_end, mut brain) = mem_pair();
+        let (backends, _) = crate::fakes::backends(None);
+        let mut c = Client::new(ClientConfig::new("freefall-windows/0.2"), client_end, backends);
+        c.send_audio(&[1, 0, 2, 0]).unwrap();
+        c.send_audio(&[3, 0]).unwrap();
+        assert!(c.send_audio(&[1]).is_err(), "half a sample");
+        assert!(c.send_audio(&[]).is_err(), "empty chunk");
+        c.end_audio().unwrap();
+        let mut seqs = Vec::new();
+        let mut ended = false;
+        while let Some(m) = brain.recv(Duration::from_millis(50)).unwrap() {
+            match m {
+                Incoming::Binary(b) => {
+                    let (kind, _, seq, payload) = media::decode(&b).unwrap();
+                    assert_eq!(kind, MediaKind::AudioIn);
+                    assert_eq!(payload.len() % 2, 0);
+                    seqs.push(seq);
+                }
+                Incoming::Text(t) => {
+                    assert!(t.contains(r#""type":"input.audio.end""#), "{t}");
+                    ended = true;
+                }
+                Incoming::Closed => break,
+            }
+        }
+        assert_eq!(seqs, vec![1, 2]);
+        assert!(ended);
     }
 }
