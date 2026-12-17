@@ -82,13 +82,13 @@ jobs:
       - name: Install, check and remove the MSI
         shell: pwsh
         run: |
-          $msi = @(Get-ChildItem clients/windows/packaging/out -Filter "Freefall-*-x64.msi")
+          $msi = @(Get-ChildItem clients/windows/packaging/out -Filter "Autobot-*-x64.msi")
           if ($msi.Count -ne 1) { throw "expected one built MSI, found $($msi.Count)" }
           clients/windows/packaging/check-msi.ps1 -Msi $msi[0].FullName
       - name: Upload the installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: windows-installer
-          path: clients/windows/packaging/out/Freefall-*-x64.msi
+          path: clients/windows/packaging/out/Autobot-*-x64.msi
           if-no-files-found: error
           retention-days: 30

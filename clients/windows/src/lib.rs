@@ -49,9 +49,9 @@ pub fn disclosure(a: &Args) -> String {
         None => "your full screen (display 1)".into(),
     };
     format!(
-        "Freefall is sharing {what} with the brain at {} until this run ends. \
+        "Autobot is sharing {what} with the brain at {} until this run ends. \
          Windows draws a yellow border around what is shared. Press Esc twice to stop everything. \
-         Esc twice may not reach Freefall while a window running as administrator has focus; \
+         Esc twice may not reach Autobot while a window running as administrator has focus; \
          click another window first, or close this terminal to stop.",
         a.brain
     )
@@ -132,6 +132,10 @@ fn real(a: &Args, output: impl FnMut(String)) -> Result<(), String> {
         // The session owns the monitor; the hooks come off when it ends.
         user_events: Box::new(move || monitor.drain()),
     };
+    if a.voice_stdin {
+        let mut voice = freefall_client_core::audio::ReaderVoice::spawn(std::io::stdin());
+        return runner::run_voice_with_output(CLIENT_NAME, a, backends, hooks, &mut voice, output);
+    }
     if a.voice {
         let mut ptt = win::mic::PushToTalk::start(true)?;
         return runner::run_voice_with_output(CLIENT_NAME, a, backends, hooks, &mut ptt, output);
@@ -176,7 +180,7 @@ mod tests {
         let refused = "cannot reach the brain: connection refused (os error 10061)".to_string();
         let explained = explain(refused.clone());
         assert!(explained.starts_with(&refused));
-        assert!(explained.contains("freefall-brain.cmd"), "{explained}");
+        assert!(explained.contains("autobot-brain.cmd"), "{explained}");
         assert!(explained.contains("--port"), "{explained}");
         let other = "handshake failed: bad response".to_string();
         assert_eq!(explain(other.clone()), other);

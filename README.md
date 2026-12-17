@@ -1,12 +1,14 @@
-# skydive-for-windows
+# Autobot
 
-Talk to your Windows PC and have it click, type and scroll in your apps for you. A free, open-source desktop agent for Windows that works with the AI model you choose: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local model through Ollama or LM Studio.
+Talk to your Windows PC and have it click, type and scroll in your apps for you. Autobot is a free, open-source desktop agent for Windows that works with the AI model you choose: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local model through Ollama or LM Studio.
 
 > Not affiliated with, endorsed by or connected to OpenAI. "Skydive" is used here only to describe what this project is an alternative to.
 
 ## Built on Freefall
 
-This project is a Windows-focused fork of [Freefall](https://github.com/walidboulanouar/freefall), an MIT-licensed voice and screen agent for macOS. Freefall's original README, including the Python brain, its model providers and its safety rules, is kept in [FREEFALL-README.md](FREEFALL-README.md). Both copyright notices are in [LICENSE](LICENSE).
+The repository is still named skydive-for-windows; the app itself is called Autobot. Inside the code, the Python brain and the Rust crates keep Freefall's names so fixes from Freefall can still be merged.
+
+Autobot is a Windows-focused fork of [Freefall](https://github.com/walidboulanouar/freefall), an MIT-licensed voice and screen agent for macOS. Freefall's original README, including the Python brain, its model providers and its safety rules, is kept in [FREEFALL-README.md](FREEFALL-README.md). Both copyright notices are in [LICENSE](LICENSE).
 
 ## Status
 
@@ -20,11 +22,11 @@ Preview. The Windows client has been type-checked but not yet run on a real Wind
 | Dry run: shows what it would do, clicks nothing | Built, needs testing on Windows |
 | Esc twice stops everything | Built, needs testing on Windows |
 | Confirmation before sending, deleting, buying or paying | Works (from Freefall's brain) |
-| Push-to-talk voice | In progress: audio conversion done |
+| Push-to-talk voice: hold Ctrl+Space, speak, let go | Built, needs testing on Windows |
 | Tray app | Planned |
 | Real mouse and keyboard control, after your permission | Planned |
 | On-screen marker showing where it will act | Planned |
-| One-click installer built by GitHub Actions | Planned |
+| Installer (Autobot-x.y.z-x64.msi) built and checked by GitHub Actions | Works on GitHub's Windows machines |
 
 ## Try it today (terminal, dry run)
 
@@ -43,10 +45,10 @@ In a second terminal:
 
 ```powershell
 cd C:\sfw
-cargo run --release --manifest-path clients\Cargo.toml -p freefall-windows -- --text "open Notepad and type hello"
+cargo run --release --manifest-path clients\Cargo.toml -p freefall-windows --bin autobot -- --text "open Notepad and type hello"
 ```
 
-Dry run is the default, so it shows what it would do and touches nothing. Add `--mode background` to let it act inside apps without moving your pointer. Press Esc twice to stop.
+To speak instead of typing, use `-- --voice`, then hold Ctrl+Space and talk. Dry run is the default, so it shows what it would do and touches nothing. Add `--mode background` to let it act inside apps without moving your pointer. Press Esc twice to stop.
 
 Keys are read from environment variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` and others) and never written to disk.
 
