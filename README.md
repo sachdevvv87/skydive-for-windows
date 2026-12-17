@@ -30,7 +30,7 @@ Preview. The Windows client has been type-checked but not yet run on a real Wind
 
 ## Use it
 
-Install the MSI from the latest GitHub Actions run (the `windows-installer` download), then open **iBot** from the Start menu. It sits in the tray, next to the clock. Hold Ctrl+Space, say what you want done, and let go. A notification tells you what happened. Right-click the tray icon to pick a mode: dry run (shows what it would do), background (acts inside apps without moving your pointer) or Drive (uses your real mouse and keyboard, and asks your permission first, every time iBot starts). Set your model key first, for example `setx ANTHROPIC_API_KEY "your key"`, then sign out and back in.
+[Download the iBot installer](https://github.com/sachdevvv87/skydive-for-windows/releases/latest/download/iBot-x64.msi) and double-click it. It isn't signed yet, so if Windows warns you, click More info, then Run anyway. Then open **iBot** from the Start menu. It sits in the tray, next to the clock. Hold Ctrl+Space, say what you want done, and let go. A notification tells you what happened. Right-click the tray icon to pick a mode: dry run (shows what it would do), background (acts inside apps without moving your pointer) or Drive (uses your real mouse and keyboard, and asks your permission first, every time iBot starts). Set your model key first, for example `setx ANTHROPIC_API_KEY "your key"`, then sign out and back in.
 
 ## Try it from source (terminal, dry run)
 

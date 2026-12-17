@@ -1,6 +1,8 @@
 # Builds and tests the Windows app on a real Windows runner, then builds the
 # MSI installer and uploads it as a download on the run's page.
 # Read-only token, no secrets, actions pinned by commit (same pins as Freefall).
+# After a push to main passes, the publish job (the only job with write access)
+# puts the checked MSI on the repo's latest release for a one-click download.
 name: Windows
 
 on:
@@ -92,3 +94,31 @@ jobs:
           path: clients/windows/packaging/out/iBot-*-x64.msi
           if-no-files-found: error
           retention-days: 30
+
+  publish:
+    name: publish-download
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, msi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Put the checked installer on the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" -R "$REPO" -n windows-installer -D out
+          shopt -s nullglob
+          msis=(out/iBot-*-x64.msi)
+          [ "${#msis[@]}" -eq 1 ] || { echo "expected one MSI, found ${#msis[@]}"; exit 1; }
+          cp "${msis[0]}" out/iBot-x64.msi
+          notes="Download iBot-x64.msi, double-click it, then open iBot from the Start menu. Built from ${SHA:0:7}."
+          gh release delete ibot-latest -R "$REPO" --cleanup-tag -y || true
+          gh release create ibot-latest "${msis[0]}" out/iBot-x64.msi -R "$REPO" \
+            --target "$SHA" --title "iBot (latest build)" --notes "$notes" --latest
