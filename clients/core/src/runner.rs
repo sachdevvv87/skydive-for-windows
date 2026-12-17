@@ -26,6 +26,9 @@ pub struct Args {
     pub text: Option<String>,
     /// Speak the request: push to talk (Ctrl+Space) instead of `--text`.
     pub voice: bool,
+    /// Read the spoken request as raw PCM16 24 kHz mono from stdin (the tray
+    /// app records it and pipes it here).
+    pub voice_stdin: bool,
     pub mode: Mode,
     pub private: Option<String>,
     pub fake: bool,
@@ -37,6 +40,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         brain: DEFAULT_BRAIN_URL.into(),
         text: None,
         voice: false,
+        voice_stdin: false,
         mode: Mode::DryRun,
         private: None,
         fake: false,
@@ -53,6 +57,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--seconds" => a.seconds = value()?.parse().map_err(|_| "seconds must be a number")?,
             "--fake" => a.fake = true,
             "--voice" => a.voice = true,
+            "--voice-stdin" => a.voice_stdin = true,
             "--help" | "-h" => return Err(USAGE.into()),
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         }
@@ -68,8 +73,8 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
     if a.mode == Mode::Drive {
         return Err("drive mode needs the app's consent flow, which this headless client does not have".into());
     }
-    if a.voice && a.text.is_some() {
-        return Err("use --text or --voice, not both".into());
+    if [a.voice, a.voice_stdin, a.text.is_some()].iter().filter(|x| **x).count() > 1 {
+        return Err("use one of --text, --voice or --voice-stdin".into());
     }
     if a.text.as_ref().is_some_and(|text| text.trim().is_empty()) {
         return Err("--text needs a non-empty request".into());

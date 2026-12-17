@@ -220,6 +220,7 @@ fn xvfb_end_to_end() {
             brain: format!("ws://127.0.0.1:{port}/v1/session"),
             text: Some("show me a dry run".into()),
             voice: false,
+            voice_stdin: false,
             mode: Mode::DryRun,
             private: Some("freefall-fixture".into()),
             fake: false,

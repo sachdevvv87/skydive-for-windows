@@ -32,6 +32,65 @@ impl VoiceSource for ScriptedVoice {
     }
 }
 
+/// Reads raw PCM16 24 kHz mono from a pipe (the tray app streams a
+/// recording to `freefall-windows --voice-stdin`): each 100 ms is a chunk,
+/// the end of the pipe is the end of the recording.
+pub struct ReaderVoice {
+    rx: std::sync::mpsc::Receiver<Result<VoiceEvent, String>>,
+}
+
+impl ReaderVoice {
+    pub fn spawn(mut reader: impl std::io::Read + Send + 'static) -> Self {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut buf = vec![0u8; CHUNK_SAMPLES * 2];
+            let mut filled = 0;
+            let mut total = 0usize;
+            let cap = (MAX_SECONDS * BRAIN_RATE) as usize * 2;
+            loop {
+                match reader.read(&mut buf[filled..]) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        filled += n;
+                        if filled == buf.len() {
+                            total += filled;
+                            if tx.send(Ok(VoiceEvent::Chunk(buf.clone()))).is_err() {
+                                return;
+                            }
+                            filled = 0;
+                            if total >= cap {
+                                break;
+                            }
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(e) => {
+                        let _ = tx.send(Err(format!("voice pipe: {e}")));
+                        return;
+                    }
+                }
+            }
+            // Whole samples only: an odd trailing byte is dropped.
+            filled -= filled % 2;
+            if filled > 0 {
+                let _ = tx.send(Ok(VoiceEvent::Chunk(buf[..filled].to_vec())));
+            }
+            let _ = tx.send(Ok(VoiceEvent::End));
+        });
+        ReaderVoice { rx }
+    }
+}
+
+impl VoiceSource for ReaderVoice {
+    fn next(&mut self, timeout: Duration) -> Result<VoiceEvent, String> {
+        match self.rx.recv_timeout(timeout) {
+            Ok(e) => e,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(VoiceEvent::Idle),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Ok(VoiceEvent::End),
+        }
+    }
+}
+
 /// Sample rate the brain expects (`x-media` in the protocol).
 pub const BRAIN_RATE: u32 = 24_000;
 /// One `AudioIn` frame: 100 ms at 24 kHz, 16-bit mono.
@@ -211,5 +270,20 @@ mod tests {
         assert_eq!(d.total_samples(), (MAX_SECONDS * BRAIN_RATE) as u64);
         assert!(Downmixer::new(0, 1).is_err());
         assert!(Downmixer::new(48_000, 0).is_err());
+    }
+
+    #[test]
+    fn a_pipe_becomes_chunks_then_end() {
+        let bytes = vec![1u8; CHUNK_SAMPLES * 2 * 2 + 7];
+        let mut v = ReaderVoice::spawn(std::io::Cursor::new(bytes));
+        let mut sizes = Vec::new();
+        loop {
+            match v.next(Duration::from_secs(2)).unwrap() {
+                VoiceEvent::Chunk(c) => sizes.push(c.len()),
+                VoiceEvent::End => break,
+                VoiceEvent::Idle => panic!("timed out"),
+            }
+        }
+        assert_eq!(sizes, vec![CHUNK_SAMPLES * 2, CHUNK_SAMPLES * 2, 6]);
     }
 }
